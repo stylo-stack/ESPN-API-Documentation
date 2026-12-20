@@ -1,25 +1,25 @@
 name: Publish to npm
 
-# Publishes when a GitHub Release is published (tag must be v<package.json version>).
-# Requires the repo secret NPM_TOKEN (an npm automation/granular token with publish rights).
+# Fully automatic: bump "version" in package.json and push to master.
+# If that version isn't on npm yet, this workflow tests, builds, publishes it,
+# then creates the v<version> git tag and GitHub Release. No manual tagging.
+# Requires the repo secret NPM_TOKEN (npm automation/granular token with publish rights).
 on:
-  release:
-    types: [published]
+  push:
+    branches: [master]
+    paths: [package.json]
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Run npm publish --dry-run'
+        description: 'Run npm publish --dry-run (no publish, no tag)'
         type: boolean
         default: true
-
-permissions:
-  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write # create tag + release
       id-token: write # npm provenance (OIDC)
     steps:
       - uses: actions/checkout@v4
@@ -30,24 +30,33 @@ jobs:
           cache: npm
           registry-url: https://registry.npmjs.org
 
-      - run: npm ci
-
-      - run: npm run typecheck
-
-      - run: npm test
-
-      - name: Tag must match package.json version
-        if: github.event_name == 'release'
+      - name: Check whether this version is already published
+        id: ver
         run: |
-          pkg="v$(node -p "require('./package.json').version")"
-          if [ "$pkg" != "${{ github.event.release.tag_name }}" ]; then
-            echo "Release tag ${{ github.event.release.tag_name }} != package.json version $pkg"
-            exit 1
+          name="$(node -p "require('./package.json').name")"
+          version="$(node -p "require('./package.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version already on npm; nothing to do."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - run: npm run build
+      - if: steps.ver.outputs.publish == 'true'
+        run: npm ci
+
+      - if: steps.ver.outputs.publish == 'true'
+        run: npm run typecheck
+
+      - if: steps.ver.outputs.publish == 'true'
+        run: npm test
+
+      - if: steps.ver.outputs.publish == 'true'
+        run: npm run build
 
       - name: Publish
+        if: steps.ver.outputs.publish == 'true'
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" = "true" ]; then
             npm publish --provenance --access public --dry-run
@@ -56,3 +65,9 @@ jobs:
           fi
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Tag and create GitHub Release
+        if: steps.ver.outputs.publish == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
+        run: gh release create "v${{ steps.ver.outputs.version }}" --target "$GITHUB_SHA" --title "v${{ steps.ver.outputs.version }}" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
