@@ -52,9 +52,3 @@ Behaviour worth knowing:
 * `scoreboard({ dates })` accepts `YYYY`, `YYYYMM`, `YYYYMMDD` or a `Date`; ranges are rejected locally because ESPN returns 400.
 * Responses are typed for the commonly used fields; every type also allows extra properties, so unmodelled fields stay reachable.
 * Rosters are current-only, and `statsByAthlete` does not support `category`/`position` filters (see API_FINDINGS.md).
-
-## Releasing
-1. Add an npm token as the repo secret `NPM_TOKEN` (Settings > Secrets and variables > Actions).
-2. Bump `version` in package.json, commit, then create a GitHub Release tagged `v<version>`.
-3. [publish.yml](.github/workflows/publish.yml) runs typecheck + tests, checks the tag matches the version, and runs `npm publish --provenance`.
-   Run it manually (Actions > Publish to npm > Run workflow) with `dry_run` to rehearse.
