@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "compilerOptions": { "outDir": "dist-test", "declaration": false }, "include": ["src", "test"] }

@@ -19,7 +19,10 @@ Scores by week (current season)
             -#1 = Wild Card Round
             -#2 = Divisional Round
             -#3 = Conference Championships
-            -#4 = Super Bowl
+            -#4 = Pro Bowl (AFC VS NFC)   [verified 2024; earlier seasons had the Super Bowl at week 4]
+            -#5 = Super Bowl              [verified 2024]
+        -4: (ignored, returns the current regular season week)
+    -Add &dates={year} to pick a past season (e.g. ?dates=2023&seasontype=2&week=5)
 
 
 One Game 
@@ -51,19 +54,19 @@ One Team:
 
 
 One Team Roster 
-    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamI OR team abbreviation}/roster
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId OR team abbreviation}/roster
         -ex: (Cleveland Browns Roster) https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/cle/roster        
         -ex: (Cleveland Browns Roster) https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/5/roster          
 
 
 Full team stats 
-    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamI OR team abbreviation}/statistics
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId OR team abbreviation}/statistics
         -ex: (Cleveland Browns statistics) https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/cle/statistics        
         -ex: (Cleveland Browns statistics) https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/5/statistics  
 
 
 One team full schedule
-    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamI OR team abbreviation}/schedule
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId OR team abbreviation}/schedule
         -ex: (Cleveland Browns schedule) https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/cle/schedule        
         -ex: (Cleveland Browns schedule) https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/5/schedule  
 
@@ -95,3 +98,153 @@ Photos
     -Team Logo (500px)
         https://a.espncdn.com/i/teamlogos/nfl/500/{team abbreviation}.png
             -ex: (Browns Logo) https://a.espncdn.com/i/teamlogos/nfl/500/cle.png
+
+
+=====================================================================
+ADDITIONAL ENDPOINTS (probed 2026-12-20, see API_FINDINGS.md for detail)
+All return JSON, need no auth/API key, and were HTTP 200 when probed.
+=====================================================================
+
+--- Scoreboard query parameters (site.api) ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=20240908
+        -Single day (YYYYMMDD) -> every game that day
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=202409
+        -Whole month (YYYYMM)
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=2024&seasontype=3&week=5
+        -Year + seasontype + week
+    ?limit={n}            -limits number of events returned
+    ?tz=America/New_York  -accepted (dates are still returned in UTC)
+    ?lang=es&region=us    -accepted
+    ?week=3               -week only; uses current season type
+    !! ?dates=20240901-20240915 (a day range) -> 400 "Failed to get events endpoint." (use month or year)
+    !! ?groups=80 -> 200 but 0 events (NFL has no such group)
+    !! scoreboard/{gameId} works for finished games too (e.g. 401326509)
+    !! Same endpoint on another league: .../football/college-football/scoreboard (51 events, FBS)
+
+--- Summary ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={gameId}
+        -Top-level keys: boxscore, format, gameInfo, drives, leaders, injuries, broadcasts, pickcenter,
+         odds, againstTheSpread, scoringPlays, news, header, winprobability, article, videos,
+         wallclockAvailable, meta, standings
+        -winprobability = one entry per play {homeWinPercentage, tiePercentage, playId}
+        -missing event -> 400 {"code":1,"detail":"general error: invalid URI"}; unknown id -> 404
+
+--- Injuries (whole league) ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries
+        -{injuries:[{id,displayName,injuries:[{athlete,status,date,type,shortComment,longComment}]}]} (32 teams)
+
+--- Transactions (paged, 25/page) ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions
+        -{count,pageIndex,pageSize,pageCount,transactions[]}
+
+--- Groups (conference / division tree with teams) ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/groups
+
+--- Draft (current draft class order, positions, rounds, teams) ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/draft
+        -picks is empty until the draft order is set
+
+--- Teams extras ---
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams?limit=5&page=2    (paging works)
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId|abbr}?enable=roster,stats
+        -adds an "athletes" key (roster) to the team object
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId|abbr}/depthcharts
+        -{depthchart:[{id,name,positions:{qb:{athletes:[...]}, ...}}]}  formations: Base 4-3 D, Special Teams, 3WR 1TE
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId|abbr}/schedule?season=2023&seasontype=2
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{teamId|abbr}/statistics?season=2023&seasontype=2
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/news?team={teamId}      (team-filtered news)
+    https://site.api.espn.com/apis/site/v2/sports/football/nfl/news?limit=3&page=2
+    !! Abbreviation must be ESPN's: "wsh" works, "was" -> {}. Upper case ("CLE") works. Slugs ("cleveland-browns") -> {}.
+    !! teams/31 = AFC, teams/32 = NFC (all-star pseudo teams), 33 = BAL, 34 = HOU (see team_id.csv)
+    !! teams/{id}/roster?season=2023 returns empty position groups (only current roster is served)
+    !! teams/{id}/injuries, /transactions, /leaders -> 200 but empty {}
+
+--- Standings parameters ---
+    https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season=2023
+    https://site.api.espn.com/apis/v2/sports/football/nfl/standings?sort=winpercent:desc
+    https://site.api.espn.com/apis/v2/sports/football/nfl/standings?level=3   (division level: AFC East, ... instead of conference)
+
+--- Athlete (site.web.api common v3) ---
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/athletes/{id}/overview
+        -{statistics, news, nextGame, gameLog, rotowire}
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/athletes/{id}/gamelog
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/athletes/{id}/gamelog?season=2023
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/athletes/{id}/splits
+        -situational splits (Outcome, Location, Weather, Opponent, Down, Quarter, ...)
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/athletes/{id}/bio
+        -{teamHistory:[...]}
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/athletes/{id}/stats?season=2023
+    !! athletes/{id}/news -> 404; athletes?limit=3 (list) -> 400 "invalid URI"
+
+--- League-wide stat leaderboards (site.web.api) ---
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/statistics/byathlete?limit=3&season=2024&seasontype=2
+        -paged {pagination:{count,limit,page,pages,next,last}, athletes[], categories[], glossary}
+    https://site.web.api.espn.com/apis/common/v3/sports/football/nfl/statistics/byteam
+        -all 32 teams, team + offensive/defensive stat categories
+    -&page=2 paging works; &sort=passing.passingYards:desc is accepted
+    !! &category=passing and &position=qb -> 400
+
+--- Football Power Index (BPI/FPI) ---
+    https://site.web.api.espn.com/apis/fitt/v3/sports/football/nfl/powerindex
+        -{teams:[{team,categories:[fpi, projections, efficiencies]}], ...}
+
+--- Search ---
+    https://site.web.api.espn.com/apis/common/v3/search?query=chubb&limit=3&type=player&sport=football
+    https://site.web.api.espn.com/apis/search/v2?query=browns&limit=2
+        -results grouped: player, team, article, replay, clips
+
+--- Fantasy news feed (per player) ---
+    https://site.web.api.espn.com/apis/fantasy/v2/games/ffl/news/players?playerId={id}
+        -{feed:[{headline, story, published, playerId, ...}]} (43 items for Chubb)
+    !! fantasy.espn.com/apis/v3/... -> 302 redirect to www.espn.com/fantasy/ (no anonymous access)
+
+--- Headlines feed (now.core) ---
+    http://now.core.api.espn.com/v1/sports/news?limit=2&sport=football
+    http://now.core.api.espn.com/v1/sports/news?leagues=nfl&limit=2
+    !! now.core.api.espn.com/v2/... -> 404
+
+--- cdn.espn.com "gamepackage" pages (append xhr=1 to get JSON instead of HTML) ---
+    https://cdn.espn.com/core/nfl/scoreboard?xhr=1
+    https://cdn.espn.com/core/nfl/standings?xhr=1
+    https://cdn.espn.com/core/nfl/schedule?xhr=1&year=2024&week=1
+    https://cdn.espn.com/core/nfl/game?xhr=1&gameId={id}
+    https://cdn.espn.com/core/nfl/boxscore?xhr=1&gameId={id}
+    https://cdn.espn.com/core/nfl/playbyplay?xhr=1&gameId={id}
+    https://cdn.espn.com/core/nfl/matchup?xhr=1&gameId={id}
+    https://cdn.espn.com/core/nfl/recap?xhr=1&gameId={id}
+        -game pages return {gameId, gamepackageJSON, content, ...}; gamepackageJSON is a superset of /summary
+    !! .../lineups -> 302 to cdn.espn.com/nfl/scoreboard
+
+--- Core API (sports.core.api.espn.com) ---
+Hypermedia style: most responses are {count,pageIndex,pageSize,pageCount,items:[{"$ref": url}]}.
+Follow each "$ref" to get the object. Supports ?limit=N&page=N.  Base:
+    https://sports.core.api.espn.com/v2/sports/football/leagues/nfl
+See API_FINDINGS.md for the full table. Highlights:
+    {base}                                                       league metadata
+    {base}/seasons                                               105 seasons (2026 back to 1922)
+    {base}/seasons/{year}/types/{1-4}/weeks/{n}/events           game ids for a week
+    {base}/events/{gameId}/competitions/{gameId}/plays?limit=N   play by play (172 plays in sample game)
+    {base}/events/{gameId}/competitions/{gameId}/odds            sportsbook odds (one item per provider)
+    {base}/events/{gameId}/competitions/{gameId}/probabilities   win probability per play
+    {base}/events/{gameId}/competitions/{gameId}/predictor       BPI game prediction
+    {base}/events/{gameId}/competitions/{gameId}/situation       down/distance/yard line
+    {base}/events/{gameId}/competitions/{gameId}/competitors/{teamId}/{roster|statistics|leaders|linescores|score}
+    {base}/seasons/{year}/types/{t}/teams/{teamId}/statistics    full team season stats
+    {base}/seasons/{year}/types/{t}/teams/{teamId}/record
+    {base}/seasons/{year}/types/{t}/teams/{teamId}/leaders
+    {base}/seasons/{year}/teams/{teamId}/athletes?limit=100      roster as refs
+    {base}/seasons/{year}/types/{t}/athletes/{playerId}/statistics/0   player season stats (also /athletes/{id}/statistics/0 for career)
+    {base}/seasons/{year}/types/{t}/leaders                      league leaders by category
+    {base}/seasons/{year}/types/{t}/groups/{8=AFC|7=NFC}/standings/0
+    {base}/seasons/{year}/types/{t}/weeks/{n}/qbr/0              weekly QBR
+    {base}/seasons/{year}/draft  (+ /rounds, /athletes, /status)
+    {base}/seasons/{year}/futures                                futures markets
+    {base}/athletes?limit=5                                      all 20,337 athletes ever (paged)
+    {base}/athletes/{id}/contracts                               contract years as refs
+    {base}/positions, /venues, /franchises, /awards, /providers, /calendar
+
+--- Images ---
+    https://a.espncdn.com/i/teamlogos/nfl/500/{abbr}.png        use "wsh" (was.png also returns 200 but is a different, older image)
+    https://a.espncdn.com/i/teamlogos/nfl/500-dark/{abbr}.png    byte-identical to the 500 logo for NFL (no dark variant served)
+    https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/{playerId}.png&w=200&h=146   resized image proxy
+    Headshots are 600x436 RGBA PNGs.
